@@ -481,6 +481,7 @@ onMounted(async () => {
   display: grid; grid-template-columns: 2.6rem 1fr auto; gap: 0.4rem; align-items: baseline;
   width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid transparent;
   padding: 0.2rem 0.3rem; font: inherit; font-size: 0.72rem; cursor: pointer; color: inherit;
+  text-transform: none; letter-spacing: normal; font-weight: 400;
 }
 .rs-item:hover { background: var(--wash, rgba(0, 0, 0, 0.04)); }
 .rs-item.active { border-left-color: #0044AA; background: var(--wash, rgba(0, 0, 0, 0.06)); }

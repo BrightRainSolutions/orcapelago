@@ -208,8 +208,19 @@ function trackData(points) {
   return { type: 'FeatureCollection', features };
 }
 
+let trackRetry = false;
 function drawTrack() {
-  if (!map?.isStyleLoaded()) return;
+  if (!map) return;
+  // isStyleLoaded() is false while any source is still loading, not just
+  // before first load — and the track usually lands in exactly that window.
+  // Retry once the map settles instead of dropping it.
+  if (!map.isStyleLoaded()) {
+    if (!trackRetry) {
+      trackRetry = true;
+      map.once('idle', () => { trackRetry = false; drawTrack(); });
+    }
+    return;
+  }
   const data = trackData(props.track);
   const src = map.getSource(TRACK);
   if (src) { src.setData(data); return; }
@@ -230,7 +241,29 @@ function drawTrack() {
   });
 }
 
-watch(() => props.track, drawTrack, { deep: true });
+/**
+ * A row with no position of its own is framed by its sequence instead. The
+ * track arrives after the row does (it is a separate fetch), so the fit waits
+ * for it rather than firing against an empty or previous track.
+ */
+let fitTrackPending = false;
+
+function fitTrack() {
+  const pts = props.track ?? [];
+  if (!map || !pts.length) return false;
+  const lngs = pts.map((p) => p.lng);
+  const lats = pts.map((p) => p.lat);
+  map.fitBounds(
+    [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
+    { padding: 80, maxZoom: FOCUS_ZOOM }
+  );
+  return true;
+}
+
+watch(() => props.track, () => {
+  drawTrack();
+  if (fitTrackPending && fitTrack()) fitTrackPending = false;
+}, { deep: true });
 
 let lastFocus = props.focusKey;
 
@@ -239,7 +272,17 @@ watch(
   ([key, lat, lng]) => {
     const changedRow = key !== lastFocus;
     lastFocus = key;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      // No position: drop the previous row's pin rather than leave it looking
+      // like this row's, and frame the sequence once it loads.
+      if (changedRow) {
+        marker?.remove();
+        marker = null;
+        fitTrackPending = !fitTrack();
+      }
+      return;
+    }
+    fitTrackPending = false;
     // The user's own click or drag: the pin is already where they put it, and
     // moving the camera now is what produced the jump.
     if (selfPlaced) {
