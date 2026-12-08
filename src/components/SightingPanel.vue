@@ -22,10 +22,11 @@
     <p v-if="sighting.summary" class="sp-summary">{{ sighting.summary }}</p>
 
     <div class="sp-foot">
-      <!-- The source, not the person. Reporter names are withheld from the
-           public API (see get-sightings.mjs) — volunteers agreed to a
-           newsletter credit, not to a mapped, timestamped public record. -->
-      <span class="sp-reporter">Orca Network</span>
+      <!-- The organization, never the person. Reporter names are withheld
+           from the public API (see get-sightings.mjs) — volunteers agreed to
+           a newsletter credit, not to a mapped, timestamped public record.
+           source_org comes from an allowlist (lib/source-orgs.js). -->
+      <span class="sp-reporter">{{ sighting.source_org || 'Orca Network' }}</span>
       <span class="sp-badge">{{ sighting.geo_method }}</span>
     </div>
 

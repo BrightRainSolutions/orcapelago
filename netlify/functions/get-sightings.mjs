@@ -27,6 +27,7 @@
 // MapLibre ignores them.
 import { getSql } from '../../lib/db.js';
 import { isAdmin, unauthorized } from '../../lib/auth.js';
+import { SOURCE_ORG_PATTERNS, sourceOrgName } from '../../lib/source-orgs.js';
 
 const CACHE = 'public, max-age=300, stale-while-revalidate=600';
 // A needs_review query is the admin review queue, which must reflect writes
@@ -76,6 +77,11 @@ export default async (req) => {
                -- forgets to strip it.
                case when ${admin} then raw_excerpt end as raw_excerpt,
                case when ${admin} then reporter end as reporter,
+               -- What the public sees instead: which allowlisted organization
+               -- the credit names (lib/source-orgs.js). An index, mapped to a
+               -- fixed name below, so no reporter text is ever returned.
+               (select p.i from unnest(${SOURCE_ORG_PATTERNS}::text[]) with ordinality p(pat, i)
+                where reporter ~* p.pat order by p.i limit 1)::int as source_org_idx,
                -- The model's account of why it placed this row here. Admin-only
                -- for the same reason as raw_excerpt: it is review apparatus, not
                -- public content, and it quotes the report back. (Migration 007
@@ -138,6 +144,11 @@ export default async (req) => {
         case when water_dist_m between 100 and 5000 then water_dist_m end desc nulls last,
         sighting_date desc, sighting_time desc nulls last
       limit ${limit} offset ${offset}`;
+
+    for (const r of rows) {
+      r.source_org = sourceOrgName(r.source_org_idx);
+      delete r.source_org_idx;
+    }
 
     // Context for a newsletter-scoped request: which issue this is, and the
     // span of the whole archive — the client can't infer the latter from a

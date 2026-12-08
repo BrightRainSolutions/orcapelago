@@ -85,7 +85,7 @@
                       <dt>Count</dt><dd>{{ s.count }}</dd>
                     </template>
                     <!-- No "Reported by": names are admin-only now. -->
-                    <dt>Source</dt><dd>Orca Network</dd>
+                    <dt>Source</dt><dd>{{ s.source_org || 'Orca Network' }}</dd>
                     <dt>Position</dt>
                     <dd>{{ s.lat.toFixed(4) }}, {{ s.lng.toFixed(4) }} ({{ s.geo_method }})</dd>
                   </dl>
