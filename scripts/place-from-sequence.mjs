@@ -26,9 +26,15 @@ const sql = neon(process.env.DATABASE_URL);
 // the placed ones are the context.
 const rows = await sql`
   select s.id, s.sequence_id, s.sighting_time::text, s.location_raw, s.raw_excerpt,
-         s.lat, s.lng, s.geo_method, q.header_raw
+         s.lat, s.lng, s.geo_method, s.needs_review, q.header_raw
   from sightings s join sequences q on q.id = s.sequence_id
-  where s.sequence_id in (select sequence_id from sightings where geo_method = 'unresolved' and sequence_id is not null)`;
+  where s.sequence_id in (select sequence_id from sightings
+                          where geo_method = 'unresolved' and needs_review and sequence_id is not null)`;
+
+// Unresolved with the flag CLEARED means a reviewer pressed "Cannot be placed".
+// That is a decision, not a gap: leave those alone. (The first run of this
+// script did not, and re-flagged about six of them on 2026-12-08.)
+for (const r of rows) if (r.geo_method === 'unresolved' && !r.needs_review) r.geo_method = 'unplaceable';
 const headers = new Map(rows.map((r) => [r.sequence_id, r.header_raw]));
 const opts = { keyOf: (s) => s.sequence_id, headerOf: (k) => headers.get(k), log: console.log };
 
