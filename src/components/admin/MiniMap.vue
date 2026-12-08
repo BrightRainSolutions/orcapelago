@@ -45,7 +45,15 @@ const props = defineProps({
    * watcher does not fire when nothing changed, so the map would sit still on
    * a row you just selected.
    */
-  focusKey: { type: [String, Number], default: null }
+  focusKey: { type: [String, Number], default: null },
+  /**
+   * The rest of the sighting's sequence, in time order: [{ id, lat, lng,
+   * current }]. Drawn as a line with a dot per report, beneath the editable
+   * pin, so a position that jumps away from its neighbours is visible without
+   * reading a single coordinate. Display only — never clickable, so it cannot
+   * steal a placement click.
+   */
+  track: { type: Array, default: () => [] }
 });
 const emit = defineEmits(['place']);
 
@@ -163,7 +171,7 @@ onMounted(async () => {
    */
   resizeObserver = new ResizeObserver(() => map?.resize());
   resizeObserver.observe(container.value);
-  map.once('load', () => map?.resize());
+  map.once('load', () => { map?.resize(); drawTrack(); });
 
   // Labels are context; a failure here must not cost the picker.
   const landmarks = await fetchLandmarks();
@@ -179,6 +187,50 @@ onMounted(async () => {
   // federal feature any of them shadows — so the picker and the public map
   // show one consistent set instead of two layers that could disagree.
 });
+
+const TRACK = 'sequence-track';
+const EMPTY = { type: 'FeatureCollection', features: [] };
+
+function trackData(points) {
+  if (!points?.length) return EMPTY;
+  const features = points.map((p) => ({
+    type: 'Feature',
+    properties: { current: !!p.current },
+    geometry: { type: 'Point', coordinates: [p.lng, p.lat] }
+  }));
+  if (points.length > 1) {
+    features.unshift({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: points.map((p) => [p.lng, p.lat]) }
+    });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+function drawTrack() {
+  if (!map?.isStyleLoaded()) return;
+  const data = trackData(props.track);
+  const src = map.getSource(TRACK);
+  if (src) { src.setData(data); return; }
+  map.addSource(TRACK, { type: 'geojson', data });
+  map.addLayer({
+    id: `${TRACK}-line`,
+    type: 'line',
+    source: TRACK,
+    filter: ['==', ['geometry-type'], 'LineString'],
+    paint: { 'line-color': '#0044AA', 'line-width': 2, 'line-opacity': 0.55, 'line-dasharray': [2, 1.5] }
+  });
+  map.addLayer({
+    id: `${TRACK}-dots`,
+    type: 'circle',
+    source: TRACK,
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['get', 'current']]],
+    paint: { 'circle-radius': 4, 'circle-color': '#ffffff', 'circle-stroke-color': '#0044AA', 'circle-stroke-width': 1.5 }
+  });
+}
+
+watch(() => props.track, drawTrack, { deep: true });
 
 let lastFocus = props.focusKey;
 

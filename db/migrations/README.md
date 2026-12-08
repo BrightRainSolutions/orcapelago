@@ -21,6 +21,7 @@ Run in this order:
 | 006 | `006_gazetteer_unique_name.sql` | by hand | unique index on `lower(name)` |
 | 007 | `007_reasoning_on_sightings.sql` | `node db/migrations/apply-007.mjs --yes` | `ai_reasoning`/`ai_confidence` onto `sightings`, drops `geocode_candidates` |
 | 008 | `008_gazetteer_geo_method.sql` | `node db/migrations/apply-008.mjs --yes` | `geo_method` value `catalog` → `gazetteer` |
+| 009 | `009_sequences.sql` | `node db/migrations/apply-009.mjs --yes`, then `node scripts/backfill-sequences.mjs --yes` | `sequences` table, `count_max`/`count_text`, nullable `location_raw`; backfill groups existing rows |
 
 Two data fixes, run once after the above and kept for the record:
 

@@ -73,7 +73,7 @@ const rows = all
   ? await sql`
       select distinct on (location_raw) location_raw, raw_excerpt, lat, lng
       from sightings
-      where newsletter_id = ${nl.id} and geo_method in ('ai', 'unresolved')
+      where newsletter_id = ${nl.id} and geo_method in ('ai', 'unresolved') and location_raw is not null
         and needs_review = true
       order by location_raw, id`
   : await sql`

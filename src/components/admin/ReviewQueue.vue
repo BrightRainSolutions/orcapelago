@@ -8,7 +8,7 @@
     selection — re-centering is a watch on lat/lng, not a remount.
   -->
   <section class="review">
-    <MiniMap class="review-map" :lat="form.lat" :lng="form.lng" :focus-key="selected?.id ?? null" @place="onPlace" />
+    <MiniMap class="review-map" :lat="form.lat" :lng="form.lng" :focus-key="selected?.id ?? null" :track="track" @place="onPlace" />
 
     <aside class="review-queue">
       <div class="rq-head">
@@ -51,7 +51,7 @@
           @click="select(s)"
         >
           <span class="ri-loc">
-            {{ s.location_raw }}
+            {{ s.location_raw ?? '(no location given)' }}
             <!-- Opened by id from the map or Candidates; it may already be
                  reviewed, so say so rather than let it pass as a queue item. -->
             <em v-if="s.opened_by_id" class="ri-tag">opened</em>
@@ -75,7 +75,7 @@
       <!-- The reporter's own words for the place. Read-only: it is the key the
            gazetteer is matched on, so editing it here would silently detach
            the row from it. -->
-      <p class="review-raw">{{ selected.location_raw }}</p>
+      <p class="review-raw">{{ selected.location_raw ?? '(no location given — see the sequence below)' }}</p>
 
       <!--
         The excerpt, not the summary.
@@ -103,6 +103,43 @@
         </summary>
         <p>{{ selected.ai_reasoning }}</p>
       </details>
+
+      <!--
+        The newsletter header this report sat under, and every report filed
+        with it (migration 009). Most "where is this?" questions are answered
+        by the report before it: "now more mid channel in front of the
+        lighthouse" means Admiralty Head when 15:56 said "well past Casey
+        lighthouse". The track on the map shows a pin that jumps away from
+        its neighbours at a glance.
+      -->
+      <section v-if="sequence" class="review-seq">
+        <div class="rs-head">
+          <strong>{{ sequence.header_raw }}</strong>
+          <span class="rs-meta">
+            {{ seqRows.length }} reports<template v-if="seqSpan"> · {{ seqSpan }}</template><template v-if="seqCount"> · at least {{ seqCount }} seen</template>
+          </span>
+        </div>
+        <p v-if="sequence.intro" class="rs-intro">{{ sequence.intro }}</p>
+        <ol class="rs-list">
+          <li v-for="m in seqRows" :key="m.id">
+            <button
+              type="button"
+              :class="['rs-item', { active: m.id === selected.id, unplaced: m.lat == null }]"
+              @click="selectFromSequence(m)"
+            >
+              <span class="rs-time">{{ m.sighting_time?.slice(0, 5) ?? '—' }}</span>
+              <span class="rs-loc">{{ m.location_raw ?? '(no location)' }}</span>
+              <span class="rs-tags">
+                <em v-if="countText(m)">{{ countText(m) }}</em>
+                <em>{{ m.geo_method }}</em>
+              </span>
+            </button>
+          </li>
+        </ol>
+        <button v-if="previousPlaced" type="button" class="rs-prev" @click="usePrevious()">
+          Place at {{ previousPlaced.sighting_time?.slice(0, 5) ?? 'previous' }} position
+        </button>
+      </section>
 
       <div class="review-fields">
         <label>Species
@@ -159,11 +196,12 @@
 <script setup>
 // Review queue (spec §8.4): flagged sightings with raw_excerpt beside
 // editable fields; mini-map click-placement. Placing the pin is the whole job.
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../../api/client.js';
 import { SPECIES } from '../../map/species.js';
 import MiniMap from './MiniMap.vue';
+import { countText } from '../../format.js';
 
 /**
  * Optional sighting to open on arrival — the map's Edit link and the
@@ -246,6 +284,69 @@ function select(s) {
   });
 }
 
+// --- Sequence (migration 009) ---------------------------------------------
+
+const sequence = ref(null);
+const seqRows = ref([]);
+
+/** Load the selected row's sequence; kept when moving within the same one. */
+watch(
+  () => selected.value?.sequence_id ?? null,
+  async (id) => {
+    if (!id) { sequence.value = null; seqRows.value = []; return; }
+    if (sequence.value?.id === id) return;
+    try {
+      const data = await api(`/sequences/${id}`, { admin: true });
+      if (selected.value?.sequence_id !== id) return;   // moved on meanwhile
+      sequence.value = data.sequence;
+      seqRows.value = data.sightings;
+    } catch {
+      sequence.value = null;
+      seqRows.value = [];
+    }
+  }
+);
+
+const seqSpan = computed(() => {
+  const times = seqRows.value.map((m) => m.sighting_time?.slice(0, 5)).filter(Boolean);
+  if (!times.length) return '';
+  return times[0] === times[times.length - 1] ? times[0] : `${times[0]}–${times[times.length - 1]}`;
+});
+
+/** The largest single report's low end. Never a sum: reports overlap. */
+const seqCount = computed(() =>
+  Math.max(0, ...seqRows.value.map((m) => m.count ?? 0)) || null
+);
+
+/** Placed members for the map's track line. The selected row uses the live
+ *  form position so the line follows the pin while it is being moved. */
+const track = computed(() => seqRows.value
+  .map((m) => (m.id === selected.value?.id ? { ...m, lat: form.lat, lng: form.lng } : m))
+  .filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng))
+  .map((m) => ({ id: m.id, lat: m.lat, lng: m.lng, current: m.id === selected.value?.id })));
+
+/** Nearest earlier report in the sequence that has a position. */
+const previousPlaced = computed(() => {
+  const i = seqRows.value.findIndex((m) => m.id === selected.value?.id);
+  for (let j = i - 1; j >= 0; j--) {
+    const m = seqRows.value[j];
+    if (Number.isFinite(m.lat) && Number.isFinite(m.lng)) return m;
+  }
+  return null;
+});
+
+function usePrevious() {
+  const m = previousPlaced.value;
+  if (m) onPlace({ lat: m.lat, lng: m.lng });
+}
+
+/** Open a sibling in the editor. Edits there save like any other row. */
+function selectFromSequence(m) {
+  if (m.id === selected.value?.id) return;
+  const inQueue = rows.value.find((r) => r.id === m.id);
+  select(inQueue ?? m);
+}
+
 function onPlace({ lat, lng }) {
   form.lat = +lat.toFixed(6);
   form.lng = +lng.toFixed(6);
@@ -303,7 +404,7 @@ async function markUnplaceable() {
   const s = selected.value;
   if (!s) return;
   if (!window.confirm(
-    `Mark as unplaceable?\n\n${s.location_raw}\n\n` +
+    `Mark as unplaceable?\n\n${s.location_raw ?? '(no location given)'}\n\n` +
     'The sighting stays in the record, but its coordinates are cleared and it ' +
     'leaves the map and this queue.'
   )) return;
@@ -340,6 +441,8 @@ async function save() {
     if (coordsMoved()) patch.geo_method = 'manual';
     await api(`/sightings/${selected.value.id}`, { method: 'PATCH', admin: true, body: patch });
     message.value = 'Saved.';
+    const member = seqRows.value.find((m) => m.id === selected.value.id);
+    if (member) Object.assign(member, patch);
 
     await advance();
   } catch (err) {
@@ -367,3 +470,23 @@ onMounted(async () => {
   }
 });
 </script>
+
+<style scoped>
+.review-seq { margin: 0.6rem 0; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.rs-head { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.78rem; }
+.rs-meta { color: var(--ink-2); font-size: 0.7rem; }
+.rs-intro { margin: 0.35rem 0; font-size: 0.7rem; color: var(--ink-2); white-space: pre-line; max-height: 4.5em; overflow: auto; }
+.rs-list { list-style: none; margin: 0.3rem 0; padding: 0; max-height: 14rem; overflow: auto; }
+.rs-item {
+  display: grid; grid-template-columns: 2.6rem 1fr auto; gap: 0.4rem; align-items: baseline;
+  width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid transparent;
+  padding: 0.2rem 0.3rem; font: inherit; font-size: 0.72rem; cursor: pointer; color: inherit;
+}
+.rs-item:hover { background: var(--wash, rgba(0, 0, 0, 0.04)); }
+.rs-item.active { border-left-color: #0044AA; background: var(--wash, rgba(0, 0, 0, 0.06)); }
+.rs-item.unplaced .rs-loc { font-style: italic; color: var(--ink-2); }
+.rs-time { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.rs-tags { display: flex; gap: 0.3rem; }
+.rs-tags em { font-style: normal; font-size: 0.62rem; color: var(--ink-2); }
+.rs-prev { font-size: 0.72rem; }
+</style>

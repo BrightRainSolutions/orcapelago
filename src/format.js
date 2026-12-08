@@ -22,3 +22,18 @@ export function rangeText(from, to) {
   if (!from || !to) return '';
   return from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`;
 }
+
+/**
+ * A report's own animal count (migration 009): "4", "5–7", "10+".
+ *
+ * count is the low end, count_max the high end (null when open-ended).
+ * Rows from before count_max existed have neither count_max nor count_text,
+ * and their single number is shown plainly rather than as "4+".
+ */
+export function countText(s) {
+  if (s?.count == null) return '';
+  const lo = s.count;
+  const hi = s.count_max;
+  if (hi == null) return s.count_text == null ? String(lo) : `${lo}+`;
+  return hi === lo ? String(lo) : `${lo}–${hi}`;
+}

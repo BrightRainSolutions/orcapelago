@@ -7,7 +7,7 @@ import { isAdmin, unauthorized } from '../../lib/auth.js';
 
 const EDITABLE = [
   'sighting_date', 'sighting_time', 'species', 'species_raw', 'pod_or_group',
-  'count', 'direction', 'location_raw', 'lat', 'lng', 'geo_method',
+  'count', 'count_max', 'count_text', 'direction', 'location_raw', 'lat', 'lng', 'geo_method',
   'needs_review', 'gazetteer_id'
 ];
 
@@ -27,10 +27,10 @@ export default async (req) => {
     if (req.method === 'GET') {
       const [found] = await sql`
         select id, newsletter_id, sighting_date::text, sighting_time::text, species,
-               species_raw, pod_or_group, individual_ids, count, direction, behaviors,
-               detection_methods, location_raw, gazetteer_id, landmark_id, lat, lng,
-               geo_method, needs_review, summary, raw_excerpt, reporter, report_kind,
-               ai_reasoning, ai_confidence
+               species_raw, pod_or_group, individual_ids, count, count_max, count_text,
+               direction, behaviors, detection_methods, location_raw, gazetteer_id,
+               landmark_id, lat, lng, geo_method, needs_review, summary, raw_excerpt,
+               reporter, report_kind, ai_reasoning, ai_confidence, sequence_id
         from sightings where id = ${id}`;
       return found
         ? Response.json({ sighting: found }, { headers: { 'Cache-Control': 'no-store' } })
@@ -50,6 +50,7 @@ export default async (req) => {
         sighting_date = ${m.sighting_date}, sighting_time = ${m.sighting_time},
         species = ${m.species}, species_raw = ${m.species_raw},
         pod_or_group = ${m.pod_or_group}, count = ${m.count},
+        count_max = ${m.count_max}, count_text = ${m.count_text},
         direction = ${m.direction}, location_raw = ${m.location_raw},
         lat = ${m.lat}, lng = ${m.lng}, geo_method = ${m.geo_method},
         needs_review = ${m.needs_review}, gazetteer_id = ${m.gazetteer_id}

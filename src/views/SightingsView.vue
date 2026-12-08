@@ -82,7 +82,7 @@
                       <dt>Individuals</dt><dd>{{ idList(s) }}</dd>
                     </template>
                     <template v-if="s.count">
-                      <dt>Count</dt><dd>{{ s.count }}</dd>
+                      <dt>Count</dt><dd>{{ countText(s) }}</dd>
                     </template>
                     <!-- No "Reported by": names are admin-only now. -->
                     <dt>Source</dt><dd>{{ s.source_org || 'Orca Network' }}</dd>
@@ -105,7 +105,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch, nextTick } from
 import { useRouter } from 'vue-router';
 import { SPECIES, ORCA_KEYS } from '../map/species.js';
 import { fetchSightings } from '../api/sightings.js';
-import { rangeText } from '../format.js';
+import { countText, rangeText } from '../format.js';
 import FilterPanel from '../components/FilterPanel.vue';
 
 const router = useRouter();

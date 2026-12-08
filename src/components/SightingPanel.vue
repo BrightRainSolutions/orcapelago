@@ -48,6 +48,7 @@
 import { computed } from 'vue';
 import { SPECIES } from '../map/species.js';
 import { hasAdminToken } from '../api/client.js';
+import { countText } from '../format.js';
 
 const props = defineProps({
   // Raw GeoJSON feature properties from the map click, or null when nothing
@@ -80,7 +81,8 @@ const when = computed(() => {
 const doing = computed(() => {
   const s = props.sighting;
   if (!s) return '';
-  return [s.direction, arr(s.behaviors).join(', ')].filter(Boolean).join(' · ');
+  const n = countText(s);
+  return [n && `${n} seen`, s.direction, arr(s.behaviors).join(', ')].filter(Boolean).join(' · ');
 });
 
 // Badge only the sensor-based methods: an acoustic/webcam fix locates the

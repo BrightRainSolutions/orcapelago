@@ -18,16 +18,25 @@ for (const line of readFileSync(join(root, '.env'), 'utf8').split(/\r?\n/)) {
   if (m && !m[0].trim().startsWith('#')) process.env[m[1]] ??= m[2].replace(/^["']|["']$/g, '');
 }
 
+// --file <path> tests against another newsletter than the canonical fixture.
+const fileArg = process.argv.indexOf('--file');
 const fixture = readFileSync(
-  join(root, 'docs', 'sightings-newsletters', '2026-07-15-whale-sighting-report.txt'),
+  fileArg !== -1
+    ? process.argv[fileArg + 1]
+    : join(root, 'docs', 'sightings-newsletters', '2026-07-15-whale-sighting-report.txt'),
   'utf8'
 );
-const { newsletterDate, chunks } = preprocessNewsletter(fixture);
+const { newsletterDate, chunks, sections } = preprocessNewsletter(fixture);
 
 let selected;
 const speciesArg = process.argv.indexOf('--species');
 if (process.argv.includes('--all')) {
   selected = chunks;
+} else if (process.argv.includes('--header')) {
+  // --header "<text>": just the chunk(s) holding a header containing that text.
+  const want = process.argv[process.argv.indexOf('--header') + 1].toLowerCase();
+  const ords = new Set(sections.filter((s) => s.header?.raw.toLowerCase().includes(want)).map((s) => s.ordinal));
+  selected = chunks.filter((c) => c.sections.some((o) => ords.has(o)));
 } else if (speciesArg !== -1) {
   const wanted = new Set(process.argv[speciesArg + 1].split(','));
   selected = chunks.filter((c) => wanted.has(c.species));
@@ -43,7 +52,8 @@ for (const c of selected) {
 const anthropic = new Anthropic();
 const t0 = Date.now();
 const { sightings, warnings } = await extractSightings(selected, anthropic, newsletterDate, {
-  onProgress: (done, total, count) => console.log(`  chunk ${done}/${total} done, ${count} sightings so far`)
+  onProgress: (done, total, count) => console.log(`  chunk ${done}/${total} done, ${count} sightings so far`),
+  sections
 });
 console.log(`\n${sightings.length} sightings in ${Math.round((Date.now() - t0) / 1000)}s`);
 if (warnings.length) console.log('warnings:', warnings);

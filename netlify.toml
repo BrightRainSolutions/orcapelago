@@ -17,6 +17,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/sequences/:id"
+  to = "/.netlify/functions/sequences/:id"
+  status = 200
+
+[[redirects]]
   from = "/api/sightings"
   to = "/.netlify/functions/get-sightings"
   status = 200

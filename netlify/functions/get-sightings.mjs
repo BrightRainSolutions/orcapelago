@@ -69,9 +69,9 @@ export default async (req) => {
     const rows = await sql`
       select * from (
         select id, newsletter_id, sighting_date::text, sighting_time::text, species, species_raw,
-               pod_or_group, individual_ids, count, direction, behaviors,
+               pod_or_group, individual_ids, count, count_max, count_text, direction, behaviors,
                detection_methods, location_raw, gazetteer_id, landmark_id, lat, lng,
-               geo_method, needs_review, summary, report_kind,
+               geo_method, needs_review, summary, report_kind, sequence_id,
                -- Withheld from the public payload entirely, not just blanked:
                -- an omitted column cannot be leaked by a later refactor that
                -- forgets to strip it.
