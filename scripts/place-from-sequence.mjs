@@ -36,7 +36,7 @@ const rows = await sql`
 // script did not, and re-flagged about six of them on 2026-12-08.)
 for (const r of rows) if (r.geo_method === 'unresolved' && !r.needs_review) r.geo_method = 'unplaceable';
 const headers = new Map(rows.map((r) => [r.sequence_id, r.header_raw]));
-const opts = { keyOf: (s) => s.sequence_id, headerOf: (k) => headers.get(k), log: console.log };
+const opts = { keyOf: (s) => s.sequence_id, headerOf: (k) => headers.get(k), sql, log: console.log };
 
 const { items } = sequencePlacementItems(rows, opts.keyOf, opts.headerOf);
 console.log(`${items.length} unresolved sightings in ${headers.size} sequences → ${Math.ceil(items.length / 25)} Opus call(s)`);
@@ -57,4 +57,5 @@ for (const r of rows) {
     where id = ${r.id} and geo_method = 'unresolved'`;
   written++;
 }
-console.log(`placed ${res.placed} of ${res.tried}; ${written} rows updated (unplaced ones got the model's reasoning only)`);
+console.log(`placed ${res.placed} of ${res.tried}, ${res.dropped} rejected by the water check; ` +
+  `${written} rows updated (unplaced ones got the model's reasoning only)`);

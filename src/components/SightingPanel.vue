@@ -2,8 +2,11 @@
   <aside v-if="sighting" class="sighting-panel">
     <button type="button" class="sp-close" aria-label="Close" @click="$emit('close')">×</button>
 
+    <!-- How many, beside what: the two facts a reader wants first. The count
+         is the report's own, never a sum (see countText). -->
     <div class="sp-species">
       <span class="fp-dot" :style="{ background: species.color, borderColor: species.ring }"></span>{{ species.label }}
+      <span v-if="howMany" class="sp-count">{{ howMany }}</span>
     </div>
     <div v-if="who" class="sp-who">{{ who }}</div>
 
@@ -78,11 +81,11 @@ const when = computed(() => {
   if (!s) return '';
   return [s.sighting_date, s.sighting_time?.slice(0, 5)].filter(Boolean).join(' · ');
 });
+const howMany = computed(() => countText(props.sighting));
 const doing = computed(() => {
   const s = props.sighting;
   if (!s) return '';
-  const n = countText(s);
-  return [n && `${n} seen`, s.direction, arr(s.behaviors).join(', ')].filter(Boolean).join(' · ');
+  return [s.direction, arr(s.behaviors).join(', ')].filter(Boolean).join(' · ');
 });
 
 // Badge only the sensor-based methods: an acoustic/webcam fix locates the

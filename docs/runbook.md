@@ -31,6 +31,7 @@ node scripts/estimate-cost.mjs docs/sightings-newsletters/2026-11-17-whale-sight
 
 Projects output from separator counts and runs high on dense Humpback issues.
 Recent runs have cost $3–6; investigate anything outside that before spending.
+It does not price stage 4 below — add about $0.25 per 25 unresolved rows.
 
 ## 4 · Ingest — spends money, writes rows
 
@@ -45,15 +46,26 @@ prints the database host as its first line, before anything bills.
 It refuses, before any API call, if the publication date is missing or this
 newsletter is already `complete` or `processing`.
 
-Done when the summary shows the sighting count you expected, **AI placements
-95% or better in water**, and no warnings. Nothing is inserted unless both
+Four stages. The last one places what the other three could not — a report
+that names no place of its own ("16:30 · still going nowhere in a hurry") —
+from the reports either side of it under the same newsletter header. Those
+answers are checked against the water mask, and the ones it keeps stay out of
+the public map until a reviewer saves them in step 5.
+
+Done when the summary shows the sighting count you expected, **`in water` 95%
+or better on each method**, and no warnings. Nothing is inserted unless both
 extraction and geocoding succeed, so a failed run leaves no sightings.
 
 ## 5 · Resolve locations at `/admin`
 
 **Catalog first** — each Promote backfills every sighting sharing that raw text
 and drains the review queue underneath you. **Then the review queue**, which
-holds placements that failed the water check.
+holds placements that failed the water check, and every stage-4 placement.
+
+A row in a sequence shows the reports filed with it, and the nearby ones as
+time-labelled dots on the map: the answer to "does this pin belong between
+12:10 and 12:17?" is usually the report before it. Saving clears the flag,
+which is what puts a stage-4 placement on the public map.
 
 ---
 
@@ -68,6 +80,8 @@ Free and read-only unless marked.
 | …measured for real — **billed** | `node scripts/measure-geocode.mjs --limit 120` |
 | Is the database set up right? | `node scripts/check-db.mjs` |
 | Iterating on the extraction prompt | `node scripts/test-extraction.mjs` |
+| Which sequence is a row in? | `node scripts/backfill-sequences.mjs` (add `--yes` to write) |
+| Place old unresolved rows from context — **billed** | `node scripts/place-from-sequence.mjs --yes` |
 
 Every model call from a real ingest lands in `db/ingest-runs/<id8>/` as numbered
 request/response pairs — what the model was asked, and what it said.

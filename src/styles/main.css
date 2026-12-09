@@ -702,10 +702,24 @@ a.about-button:hover { background: #fff; color: var(--ink); border-color: var(--
 .admin .sp-close { background: none; border: none; color: var(--ink-2); font-size: 1.05rem; letter-spacing: 0; padding: 0.15rem 0.3rem; }
 .admin .sp-close:hover { background: none; color: var(--ink); }
 .sp-species {
-  display: flex; align-items: center; gap: 0.5rem;
+  display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
   font-size: 0.72rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.09em;
   padding-right: 1.2rem;
+}
+/* The count sits in the species row but is not a heading: it carries the
+   reporter's own words for an open-ended number ("at least 10"), which the
+   row's uppercase and letter-spacing would shout. */
+.sp-count {
+  border-radius: 4px;
+  padding: 0 0.35rem;
+  background: var(--wash, rgba(0, 0, 0, 0.06));
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
 }
 .sp-who { margin-top: 0.15rem; font-weight: 600; }
 .sp-when { margin-top: 0.55rem; color: var(--ink-2); font-size: 0.72rem; }

@@ -116,6 +116,15 @@ export default async (req) => {
                or (lng between ${bbox?.[0] ?? null}::float8 and ${bbox?.[2] ?? null}::float8
                    and lat between ${bbox?.[1] ?? null}::float8 and ${bbox?.[3] ?? null}::float8))
           and (${includeUnresolved} or geo_method <> 'unresolved')
+          -- An inferred position waits for a person (migration 009).
+          --
+          -- A 'sequence' row was placed from the reports around it, not from
+          -- anything its own text names — "16:30 - still going nowhere in a
+          -- hurry" has no place in it to be right or wrong about. Every other
+          -- method answers to words a reader could check; this one answers to
+          -- an interpolation, so it stays admin-only until a reviewer saves
+          -- it, which is what clears needs_review.
+          and (${admin} or not (geo_method = 'sequence' and needs_review))
       ) s
       -- Review runs worst-first. Two ways to say "worst", and they catch
       -- different mistakes, so the caller picks:

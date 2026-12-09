@@ -208,19 +208,28 @@ if (nl.status === 'complete') {
     from sightings where newsletter_id = ${id}
     group by geo_method order by n desc`;
   console.log('geo methods:', byMethod);
-  // How many AI placements the water mask rejects — the number the geocoding
-  // changes are meant to move. Free: the mask is already in the database.
-  const [water] = await sql`
+  // How many estimated placements the water mask rejects — the number the
+  // geocoding changes are meant to move. Free: the mask is already in the
+  // database.
+  //
+  // Per method, not pooled. 'ai' and 'sequence' are estimated by different
+  // means (a location string against the gazetteer, versus an interpolation
+  // between neighbours), and the quality bar in docs/runbook.md is read
+  // against the method it was measured on. Pooling them would let a good
+  // first pass hide a bad fourth stage.
+  const water = await sql`
     with p as (
-      select st_setsrid(st_makepoint(lng, lat), 4326)::geography g
-      from sightings where newsletter_id = ${id} and geo_method = 'ai' and lat is not null
+      select geo_method, st_setsrid(st_makepoint(lng, lat), 4326)::geography g
+      from sightings
+      where newsletter_id = ${id} and lat is not null
+        and geo_method in ('ai', 'sequence')
     )
-    select count(*)::int as total,
+    select geo_method, count(*)::int as total,
            count(*) filter (where exists (
              select 1 from water_areas_sub w where st_covers(w.geom, p.g)))::int as wet
-    from p`;
-  if (water.total) {
-    console.log(`in water: ${water.wet}/${water.total} AI placements (${(100 * water.wet / water.total).toFixed(1)}%)`);
+    from p group by geo_method order by geo_method`;
+  for (const m of water) {
+    console.log(`in water: ${m.wet}/${m.total} ${m.geo_method} placements (${(100 * m.wet / m.total).toFixed(1)}%)`);
   }
 }
 if (failed) {
