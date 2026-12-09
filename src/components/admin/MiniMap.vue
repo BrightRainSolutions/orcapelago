@@ -47,13 +47,20 @@ const props = defineProps({
    */
   focusKey: { type: [String, Number], default: null },
   /**
-   * The rest of the sighting's sequence, in time order: [{ id, lat, lng,
-   * current }]. Drawn as a line with a dot per report, beneath the editable
-   * pin, so a position that jumps away from its neighbours is visible without
-   * reading a single coordinate. Display only — never clickable, so it cannot
-   * steal a placement click.
+   * Neighbouring reports in the sighting's sequence: [{ id, lat, lng, label }].
+   * Drawn as dots labelled with their time ("12:10"), with no connecting line:
+   * observers on different shores report at the same moment, so a line through
+   * a sequence zigzags rather than tracing the whales. Display only — never
+   * clickable, so it cannot steal a placement click.
    */
-  track: { type: Array, default: () => [] }
+  track: { type: Array, default: () => [] },
+  /**
+   * Padding for framing the track, in pixels, or a function returning it at
+   * the moment of framing. The review queue floats panels over both sides of
+   * the map, so it measures them: an even 80px put the shoreline and half the
+   * dots underneath them.
+   */
+  fitPadding: { type: [Number, Object, Function], default: 80 }
 });
 const emit = defineEmits(['place']);
 
@@ -193,19 +200,14 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
 
 function trackData(points) {
   if (!points?.length) return EMPTY;
-  const features = points.map((p) => ({
-    type: 'Feature',
-    properties: { current: !!p.current },
-    geometry: { type: 'Point', coordinates: [p.lng, p.lat] }
-  }));
-  if (points.length > 1) {
-    features.unshift({
+  return {
+    type: 'FeatureCollection',
+    features: points.map((p) => ({
       type: 'Feature',
-      properties: {},
-      geometry: { type: 'LineString', coordinates: points.map((p) => [p.lng, p.lat]) }
-    });
-  }
-  return { type: 'FeatureCollection', features };
+      properties: { label: p.label ?? '' },
+      geometry: { type: 'Point', coordinates: [p.lng, p.lat] }
+    }))
+  };
 }
 
 let trackRetry = false;
@@ -226,36 +228,61 @@ function drawTrack() {
   if (src) { src.setData(data); return; }
   map.addSource(TRACK, { type: 'geojson', data });
   map.addLayer({
-    id: `${TRACK}-line`,
-    type: 'line',
-    source: TRACK,
-    filter: ['==', ['geometry-type'], 'LineString'],
-    paint: { 'line-color': '#0044AA', 'line-width': 2, 'line-opacity': 0.55, 'line-dasharray': [2, 1.5] }
-  });
-  map.addLayer({
     id: `${TRACK}-dots`,
     type: 'circle',
     source: TRACK,
-    filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['get', 'current']]],
-    paint: { 'circle-radius': 4, 'circle-color': '#ffffff', 'circle-stroke-color': '#0044AA', 'circle-stroke-width': 1.5 }
+    paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#0044AA', 'circle-stroke-width': 2 }
+  });
+  // The time beside each dot is the whole point: "does the pin belong
+  // between 12:10 and 12:17?" can only be answered if you can see which dot
+  // is which.
+  map.addLayer({
+    id: `${TRACK}-times`,
+    type: 'symbol',
+    source: TRACK,
+    layout: {
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': 13,
+      'text-offset': [0.9, 0],
+      'text-anchor': 'left',
+      'text-allow-overlap': true
+    },
+    paint: { 'text-color': '#0044AA', 'text-halo-color': '#ffffff', 'text-halo-width': 2 }
   });
 }
 
 /**
- * A row with no position of its own is framed by its sequence instead. The
- * track arrives after the row does (it is a separate fetch), so the fit waits
- * for it rather than firing against an empty or previous track.
+ * A row in a sequence is framed together with its neighbours: the pin plus
+ * the labelled dots either side, so you can see at once whether it sits
+ * between them, and the shoreline around them. (Zooming to the pin alone at
+ * FOCUS_ZOOM showed open water and pushed the neighbours off-screen.) A row
+ * with no position is framed by its neighbours only.
+ *
+ * The neighbours arrive after the row does (a separate fetch), so the fit
+ * waits for them rather than firing against an empty or previous set.
  */
 let fitTrackPending = false;
 
+/** The requested padding, shrunk to 40px if it would leave no map to fit
+ *  into (MapLibre refuses the fit outright in that case). */
+function safePadding() {
+  const pad = typeof props.fitPadding === 'function' ? props.fitPadding() : props.fitPadding;
+  if (typeof pad === 'number') return pad;
+  const { clientWidth: w, clientHeight: h } = container.value ?? {};
+  const roomy = w - (pad.left ?? 0) - (pad.right ?? 0) > 120 && h - (pad.top ?? 0) - (pad.bottom ?? 0) > 120;
+  return roomy ? pad : 40;
+}
+
 function fitTrack() {
-  const pts = props.track ?? [];
+  const pts = [...(props.track ?? [])];
   if (!map || !pts.length) return false;
+  if (Number.isFinite(props.lat) && Number.isFinite(props.lng)) pts.push({ lat: props.lat, lng: props.lng });
   const lngs = pts.map((p) => p.lng);
   const lats = pts.map((p) => p.lat);
   map.fitBounds(
     [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
-    { padding: 80, maxZoom: FOCUS_ZOOM }
+    { padding: safePadding(), maxZoom: FOCUS_ZOOM }
   );
   return true;
 }
@@ -282,7 +309,6 @@ watch(
       }
       return;
     }
-    fitTrackPending = false;
     // The user's own click or drag: the pin is already where they put it, and
     // moving the camera now is what produced the jump.
     if (selfPlaced) {
@@ -301,6 +327,9 @@ watch(
     // the reviewer chose. Working a queue, you settle on a scale — often much
     // tighter with imagery on — and each new row should keep it.
     if (changedRow) {
+      // In a sequence: frame the pin with its neighbours, now or when they load.
+      if (fitTrack()) return;
+      fitTrackPending = true;
       map?.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM) });
     } else {
       map?.easeTo({ center: [lng, lat] });

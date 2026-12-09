@@ -8,7 +8,7 @@
     selection — re-centering is a watch on lat/lng, not a remount.
   -->
   <section class="review">
-    <MiniMap class="review-map" :lat="form.lat" :lng="form.lng" :focus-key="selected?.id ?? null" :track="track" @place="onPlace" />
+    <MiniMap class="review-map" :lat="form.lat" :lng="form.lng" :focus-key="selected?.id ?? null" :track="track" :fit-padding="fitPadding" @place="onPlace" />
 
     <aside class="review-queue">
       <div class="rq-head">
@@ -109,8 +109,14 @@
         with it (migration 009). Most "where is this?" questions are answered
         by the report before it: "now more mid channel in front of the
         lighthouse" means Admiralty Head when 15:56 said "well past Casey
-        lighthouse". The track on the map shows a pin that jumps away from
-        its neighbours at a glance.
+        lighthouse".
+
+        Only the few reports either side are shown by default, here and on
+        the map. The whole day was tried first, joined by a line, and it was
+        unreadable: a dozen observers reporting at once from different shores
+        made the line zigzag across miles of water. The question a reviewer
+        is answering is "does this pin belong between 12:10 and 12:17?", and
+        only those neighbours answer it.
       -->
       <section v-if="sequence" class="review-seq">
         <div class="rs-head">
@@ -121,7 +127,7 @@
         </div>
         <p v-if="sequence.intro" class="rs-intro">{{ sequence.intro }}</p>
         <ol class="rs-list">
-          <li v-for="m in seqRows" :key="m.id">
+          <li v-for="m in listedRows" :key="m.id">
             <button
               type="button"
               :class="['rs-item', { active: m.id === selected.id, unplaced: m.lat == null }]"
@@ -136,6 +142,12 @@
             </button>
           </li>
         </ol>
+        <button
+          v-if="neighbourRows.length < seqRows.length"
+          type="button"
+          class="rs-all"
+          @click="showAllReports = !showAllReports"
+        >{{ showAllReports ? 'Show nearby reports only' : `Show all ${seqRows.length} reports` }}</button>
         <button v-if="previousPlaced" type="button" class="rs-prev" @click="usePrevious()">
           Place at {{ previousPlaced.sighting_time?.slice(0, 5) ?? 'previous' }} position
         </button>
@@ -318,20 +330,58 @@ const seqCount = computed(() =>
   Math.max(0, ...seqRows.value.map((m) => m.count ?? 0)) || null
 );
 
-/** Placed members for the map's track line. The selected row uses the live
- *  form position so the line follows the pin while it is being moved. */
-const track = computed(() => seqRows.value
-  .map((m) => (m.id === selected.value?.id ? { ...m, lat: form.lat, lng: form.lng } : m))
-  .filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng))
-  .map((m) => ({ id: m.id, lat: m.lat, lng: m.lng, current: m.id === selected.value?.id })));
+/**
+ * Room to leave for the panels floating over the map when framing a report
+ * with its neighbours. Measured, because on narrow screens the panels stack
+ * below the map instead and need no room at all.
+ */
+function fitPadding() {
+  const side = (sel) => {
+    const el = document.querySelector(sel);
+    return el && getComputedStyle(el).position !== 'static' ? el.offsetWidth + 40 : 40;
+  };
+  return { top: 50, bottom: 50, left: side('.review-queue'), right: side('.review-editor') };
+}
 
-/** Nearest earlier report in the sequence that has a position. */
-const previousPlaced = computed(() => {
-  const i = seqRows.value.findIndex((m) => m.id === selected.value?.id);
-  for (let j = i - 1; j >= 0; j--) {
-    const m = seqRows.value[j];
-    if (Number.isFinite(m.lat) && Number.isFinite(m.lng)) return m;
+/** Reports shown either side of the selected one. */
+const NEAR = 3;
+const showAllReports = ref(false);
+watch(() => selected.value?.id, () => { showAllReports.value = false; });
+
+const hasPos = (m) => Number.isFinite(m.lat) && Number.isFinite(m.lng);
+
+/**
+ * The selected report and up to NEAR timed reports either side. Untimed rows
+ * (photo captions, mostly) have no place in a sequence of times, so they only
+ * appear under "show all" — unless the selected row is one of them, in which
+ * case it is shown alone with the first timed reports for context.
+ */
+const neighbourRows = computed(() => {
+  const id = selected.value?.id;
+  const timed = seqRows.value.filter((m) => m.sighting_time);
+  const i = timed.findIndex((m) => m.id === id);
+  if (i === -1) {
+    const self = seqRows.value.find((m) => m.id === id);
+    return [...(self ? [self] : []), ...timed.slice(0, NEAR)];
   }
+  return timed.slice(Math.max(0, i - NEAR), i + NEAR + 1);
+});
+
+const listedRows = computed(() => (showAllReports.value ? seqRows.value : neighbourRows.value));
+
+/**
+ * The neighbours with a position, for the map: dots labelled with their time.
+ * The selected report itself is the draggable pin, not a dot.
+ */
+const track = computed(() => neighbourRows.value
+  .filter((m) => m.id !== selected.value?.id && hasPos(m))
+  .map((m) => ({ id: m.id, lat: m.lat, lng: m.lng, label: m.sighting_time?.slice(0, 5) ?? '' })));
+
+/** Nearest earlier timed report in the sequence that has a position. */
+const previousPlaced = computed(() => {
+  const timed = seqRows.value.filter((m) => m.sighting_time);
+  const i = timed.findIndex((m) => m.id === selected.value?.id);
+  for (let j = i - 1; j >= 0; j--) if (hasPos(timed[j])) return timed[j];
   return null;
 });
 
@@ -490,4 +540,9 @@ onMounted(async () => {
 .rs-tags { display: flex; gap: 0.3rem; }
 .rs-tags em { font-style: normal; font-size: 0.62rem; color: var(--ink-2); }
 .rs-prev { font-size: 0.72rem; }
+.rs-all {
+  display: block; margin: 0 0 0.4rem; padding: 0; background: none; border: 0;
+  font: inherit; font-size: 0.7rem; color: #0044AA; text-decoration: underline; cursor: pointer;
+  text-transform: none; letter-spacing: normal;
+}
 </style>
